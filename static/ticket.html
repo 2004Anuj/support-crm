@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ticket Detail — Datastraw Support CRM</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+  <header class="bg-white border-b sticky top-0 z-10">
+    <div class="max-w-2xl mx-auto px-4 py-4 flex items-center gap-3">
+      <a href="/index.html" class="text-gray-400 hover:text-gray-700">&larr; Back</a>
+      <h1 class="text-xl font-semibold text-gray-900">Ticket Detail</h1>
+    </div>
+  </header>
+
+  <main class="max-w-2xl mx-auto px-4 py-8">
+    <div id="loadingState" class="text-center text-gray-400 py-10">Loading...</div>
+    <div id="errorState" class="hidden text-center text-red-500 py-10"></div>
+
+    <div id="ticketContent" class="hidden space-y-6">
+
+      <div class="bg-white border border-gray-200 rounded-lg p-6">
+        <div class="flex items-start justify-between mb-4">
+          <div>
+            <p class="font-mono text-indigo-600 text-sm" id="ticketIdLabel"></p>
+            <h2 class="text-lg font-semibold text-gray-900" id="subjectLabel"></h2>
+          </div>
+          <span id="statusBadge" class="px-3 py-1 rounded-full text-xs font-medium"></span>
+        </div>
+
+        <dl class="grid grid-cols-2 gap-4 text-sm mb-4">
+          <div>
+            <dt class="text-gray-500">Customer</dt>
+            <dd class="text-gray-900" id="customerNameLabel"></dd>
+          </div>
+          <div>
+            <dt class="text-gray-500">Email</dt>
+            <dd class="text-gray-900" id="customerEmailLabel"></dd>
+          </div>
+          <div>
+            <dt class="text-gray-500">Created</dt>
+            <dd class="text-gray-900" id="createdLabel"></dd>
+          </div>
+          <div>
+            <dt class="text-gray-500">Last Updated</dt>
+            <dd class="text-gray-900" id="updatedLabel"></dd>
+          </div>
+        </dl>
+
+        <div>
+          <dt class="text-gray-500 text-sm mb-1">Description</dt>
+          <dd class="text-gray-900 text-sm whitespace-pre-wrap" id="descriptionLabel"></dd>
+        </div>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg p-6">
+        <h3 class="font-medium text-gray-900 mb-3">Update Status</h3>
+        <div class="flex gap-2">
+          <select id="statusSelect" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            <option value="Open">Open</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Closed">Closed</option>
+          </select>
+          <button id="updateStatusBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg">
+            Update
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-lg p-6">
+        <h3 class="font-medium text-gray-900 mb-3">Notes</h3>
+        <div id="notesList" class="space-y-3 mb-4"></div>
+        <div class="flex gap-2">
+          <input id="noteInput" type="text" placeholder="Add a note or comment..."
+            class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          <button id="addNoteBtn" class="bg-gray-800 hover:bg-gray-900 text-white text-sm font-medium px-4 py-2 rounded-lg">
+            Add Note
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const ticketId = new URLSearchParams(window.location.search).get("id");
+    const loadingState = document.getElementById("loadingState");
+    const errorState = document.getElementById("errorState");
+    const ticketContent = document.getElementById("ticketContent");
+
+    async function loadTicket() {
+      if (!ticketId) {
+        showError("No ticket ID provided.");
+        return;
+      }
+      try {
+        const t = await apiGet(`${API_BASE}/${ticketId}`);
+        renderTicket(t);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function showError(msg) {
+      loadingState.classList.add("hidden");
+      errorState.textContent = msg;
+      errorState.classList.remove("hidden");
+    }
+
+    function renderTicket(t) {
+      loadingState.classList.add("hidden");
+      ticketContent.classList.remove("hidden");
+
+      document.getElementById("ticketIdLabel").textContent = t.ticket_id;
+      document.getElementById("subjectLabel").textContent = t.subject;
+      document.getElementById("customerNameLabel").textContent = t.customer_name;
+      document.getElementById("customerEmailLabel").textContent = t.customer_email;
+      document.getElementById("createdLabel").textContent = formatDate(t.created_at);
+      document.getElementById("updatedLabel").textContent = formatDate(t.updated_at);
+      document.getElementById("descriptionLabel").textContent = t.description;
+
+      const badge = document.getElementById("statusBadge");
+      badge.textContent = t.status;
+      badge.className = `px-3 py-1 rounded-full text-xs font-medium ${statusBadgeClasses(t.status)}`;
+
+      document.getElementById("statusSelect").value = t.status;
+
+      const notesList = document.getElementById("notesList");
+      notesList.innerHTML = t.notes.length
+        ? t.notes
+            .map(
+              (n) => `
+          <div class="border-l-2 border-gray-200 pl-3 text-sm">
+            <p class="text-gray-800">${n.note_text}</p>
+            <p class="text-gray-400 text-xs mt-0.5">${formatDate(n.created_at)}</p>
+          </div>`
+            )
+            .join("")
+        : `<p class="text-gray-400 text-sm">No notes yet.</p>`;
+    }
+
+    document.getElementById("updateStatusBtn").addEventListener("click", async () => {
+      const status = document.getElementById("statusSelect").value;
+      try {
+        await apiPut(`${API_BASE}/${ticketId}`, { status });
+        loadTicket();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    document.getElementById("addNoteBtn").addEventListener("click", async () => {
+      const input = document.getElementById("noteInput");
+      if (!input.value.trim()) return;
+      try {
+        await apiPut(`${API_BASE}/${ticketId}`, { notes: input.value.trim() });
+        input.value = "";
+        loadTicket();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    loadTicket();
+  </script>
+</body>
+</html>
