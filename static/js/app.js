@@ -42,7 +42,8 @@ function statusBadgeClasses(status) {
 }
 
 function formatDate(iso) {
-  const d = new Date(iso);
+  const hasTimezone = /Z$|[+-]\d{2}:\d{2}$/.test(iso);
+  const d = new Date(hasTimezone ? iso : iso + "Z");
   return d.toLocaleString(undefined, {
     year: "numeric",
     month: "short",
